@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CYB-5620V · VDI Preflight Checker</title>
+<style>
+  :root {
+    --navy:  #1a2744;
+    --navy2: #2d3e6a;
+    --gold:  #c8a951;
+    --teal:  #1e7d8b;
+    --red:   #b03030;
+    --green: #2a7a3b;
+    --lt:    #f4f6fa;
+    --mid:   #dce4f0;
+    --text:  #1c1c2e;
+    --warn:  #fff4cc;
+    --warnb: #c8a000;
+    --tip:   #e6f7ea;
+    --tipb:  #2a7a3b;
+    --sos:   #fdecea;
+    --sosb:  #b03030;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #eef1f8; color: var(--text); font-size: 15px; line-height: 1.55; }
+
+  /* ── HEADER ── */
+  #topbar { background: var(--navy); color: #fff; padding: 14px 20px; position: sticky; top: 0; z-index: 100; }
+  #topbar .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 860px; margin: 0 auto; }
+  #topbar h1 { font-size: 17px; font-weight: 700; letter-spacing: .5px; flex: 1; min-width: 220px; }
+  #topbar .badge { background: var(--gold); color: #000; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
+  #progress-wrap { display: flex; align-items: center; gap: 8px; }
+  #progress-bar { width: 140px; height: 9px; background: #444; border-radius: 5px; overflow: hidden; }
+  #progress-fill { height: 100%; background: var(--gold); width: 0%; transition: width .4s; }
+  #prog-label { font-size: 12px; color: #ccc; min-width: 64px; }
+
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  /* ── INTRO CARD ── */
+  .card { background: #fff; border: 1px solid var(--mid); border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(26,39,68,.06); }
+  .card h2 { font-size: 16px; color: var(--navy); margin-bottom: 8px; }
+  .intro-note { background: var(--warn); border-left: 4px solid var(--warnb); padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 13.5px; margin-top: 10px; }
+  .field-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; align-items: flex-end; }
+  .field { flex: 1; min-width: 200px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--navy2); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+  .field input[type=text] { width: 100%; padding: 9px 12px; border: 1px solid var(--mid); border-radius: 6px; font-size: 15px; font-family: inherit; }
+  .field input[type=text]:focus { outline: 2px solid var(--teal); border-color: var(--teal); }
+  .mac-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 9px 0; cursor: pointer; user-select: none; }
+  .mac-toggle input { width: 17px; height: 17px; accent-color: var(--teal); cursor: pointer; }
+
+  /* ── STEP CARDS ── */
+  .step { border-left: 5px solid var(--mid); transition: border-color .3s; }
+  .step.pass { border-left-color: var(--green); }
+  .step.evalpass { border-left-color: var(--warnb); }
+  .step.fail { border-left-color: var(--red); }
+  .step-head { display: flex; align-items: flex-start; gap: 12px; }
+  .step-num { flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .step.pass .step-num, .step.evalpass .step-num { background: var(--green); }
+  .step.evalpass .step-num { background: var(--warnb); }
+  .step.fail .step-num { background: var(--red); }
+  .step-title { flex: 1; }
+  .step-title h3 { font-size: 15.5px; color: var(--navy); }
+  .step-title .when { font-size: 12px; color: #667; }
+  .step-status { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 10px; white-space: nowrap; }
+  .st-pending  { background: var(--mid); color: var(--navy2); }
+  .st-pass     { background: var(--tip); color: var(--tipb); }
+  .st-evalpass { background: var(--warn); color: #7a6200; }
+  .st-fail     { background: var(--sos); color: var(--sosb); }
+
+  .step-body { margin-top: 12px; padding-left: 42px; }
+  .clickpath { background: var(--lt); border: 1px solid var(--mid); border-radius: 6px; padding: 10px 14px; font-size: 13.5px; margin: 8px 0; }
+  .clickpath b { color: var(--teal); }
+  .clickpath .arrow { color: var(--gold); font-weight: 700; padding: 0 2px; }
+  .verify-q { font-weight: 600; margin: 12px 0 8px; }
+  .note { font-size: 13px; color: #556; margin: 6px 0; }
+  .macnote { display: none; background: var(--warn); border-left: 4px solid var(--warnb); padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 13px; margin: 8px 0; }
+  body.is-mac .macnote { display: block; }
+
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  button.opt { padding: 9px 18px; border-radius: 6px; border: 1.5px solid var(--mid); background: #fff; font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; transition: all .15s; }
+  button.opt:hover { border-color: var(--navy2); }
+  button.opt.b-pass.sel  { background: var(--green); border-color: var(--green); color: #fff; }
+  button.opt.b-eval.sel  { background: var(--warnb); border-color: var(--warnb); color: #fff; }
+  button.opt.b-fail.sel  { background: var(--red); border-color: var(--red); color: #fff; }
+
+  .fixit { display: none; background: var(--sos); border-left: 4px solid var(--sosb); border-radius: 0 6px 6px 0; padding: 12px 14px; margin-top: 12px; font-size: 13.5px; }
+  .fixit h4 { font-size: 13px; color: var(--sosb); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+  .fixit ul { padding-left: 18px; }
+  .fixit li { margin-bottom: 5px; }
+  .step.fail .fixit { display: block; }
+  .evalnote { display: none; background: var(--warn); border-left: 4px solid var(--warnb); border-radius: 0 6px 6px 0; padding: 10px 14px; margin-top: 12px; font-size: 13.5px; }
+  .step.evalpass .evalnote { display: block; }
+
+  /* ── RESULT ── */
+  #result { display: none; }
+  #result.show { display: block; }
+  #result-banner { border-radius: 8px; padding: 18px 20px; margin-bottom: 14px; color: #fff; }
+  #result-banner.ready { background: var(--green); }
+  #result-banner.partial { background: var(--warnb); }
+  #result-banner h2 { font-size: 20px; margin-bottom: 4px; color: #fff; }
+  #result-banner p { font-size: 14px; opacity: .95; }
+  .code-box { background: var(--navy); color: var(--gold); font-family: 'Consolas', 'Courier New', monospace; font-size: 22px; letter-spacing: 2px; text-align: center; padding: 16px; border-radius: 8px; margin: 12px 0; user-select: all; }
+  #summary-text { width: 100%; font-family: 'Consolas', 'Courier New', monospace; font-size: 12.5px; border: 1px solid var(--mid); border-radius: 6px; padding: 12px; background: var(--lt); min-height: 130px; resize: vertical; }
+  .action-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  button.action { padding: 10px 20px; border-radius: 6px; border: none; background: var(--teal); color: #fff; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  button.action.secondary { background: var(--navy2); }
+  button.action:hover { filter: brightness(1.12); }
+  #copy-confirm { font-size: 13px; color: var(--green); font-weight: 700; align-self: center; display: none; }
+
+  footer { text-align: center; font-size: 12px; color: #778; padding: 10px 0 30px; }
+
+  /* ── PRINT: static fallback checklist ── */
+  #print-checklist { display: none; }
+  @media print {
+    #topbar, main > .card, #result, footer .noprint { display: none !important; }
+    body { background: #fff; font-size: 12px; }
+    #print-checklist { display: block; padding: 20px; }
+    #print-checklist h1 { font-size: 18px; margin-bottom: 4px; }
+    #print-checklist p { margin-bottom: 12px; }
+    #print-checklist table { width: 100%; border-collapse: collapse; }
+    #print-checklist td, #print-checklist th { border: 1px solid #999; padding: 8px; text-align: left; vertical-align: top; }
+    #print-checklist th { background: #eee; }
+    .pc-box { display: inline-block; width: 14px; height: 14px; border: 2px solid #333; margin-right: 4px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="row">
+    <h1>CYB-5620V &nbsp;·&nbsp; VDI Preflight Checker</h1>
+    <span class="badge">RUN 24–48 HRS BEFORE CLASS</span>
+    <div id="progress-wrap">
+      <div id="progress-bar"><div id="progress-fill"></div></div>
+      <span id="prog-label">0 / 8</span>
+    </div>
+  </div>
+</div>
+
+<main>
+
+  <!-- INTRO -->
+  <div class="card">
+    <h2>Before Day 1: confirm your setup works</h2>
+    <p>This checker walks you through the 8 things that must work <b>before</b> class so we spend class time on models, not troubleshooting. Work top to bottom — each step tells you exactly what to click and what to do if it fails. Your progress saves automatically in this browser.</p>
+    <div class="intro-note"><b>Why 24–48 hours early?</b> DAU virtual desktop provisioning takes 2–4 hours, and some fixes need a help-desk ticket. Same-day is too late.</div>
+    <div class="field-row">
+      <div class="field">
+        <label for="student-name">Your name (for the completion code)</label>
+        <input type="text" id="student-name" placeholder="First Last" autocomplete="name">
+      </div>
+      <label class="mac-toggle"><input type="checkbox" id="mac-check"> I'm on a Mac</label>
+    </div>
+  </div>
+
+  <!-- STEPS (injected by JS) -->
+  <div id="steps"></div>
+
+  <!-- RESULT -->
+  <div id="result">
+    <div id="result-banner"><h2 id="rb-title"></h2><p id="rb-sub"></p></div>
+    <div class="card">
+      <h2>Your completion code</h2>
+      <div class="code-box" id="code-box"></div>
+      <p class="note">Paste the summary below into the class Teams chat or email it to your instructor.</p>
+      <textarea id="summary-text" readonly></textarea>
+      <div class="action-row">
+        <button class="action" id="copy-btn">Copy summary</button>
+        <button class="action secondary" onclick="window.print()">Print blank checklist</button>
+        <span id="copy-confirm">Copied ✓</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span class="noprint">CYB-5620V · Adversity-Driven Engineering · Unclassified · This tool records your own confirmations — it does not connect to DAU systems.</span>
+  </footer>
+</main>
+
+<!-- PRINT-ONLY FALLBACK CHECKLIST -->
+<div id="print-checklist">
+  <h1>CYB-5620V — VDI Preflight Checklist (paper fallback)</h1>
+  <p>Name: ______________________________ &nbsp;&nbsp; Date: ____________</p>
+  <table>
+    <tr><th style="width:30px">✓</th><th style="width:220px">Check</th><th>What must be true</th></tr>
+    <tbody id="print-rows"></tbody>
+  </table>
+</div>
+
+<script>
+'use strict';
+
+/* ────────────────────────────── STEP DEFINITIONS ────────────────────────────── */
+const STEPS = [
+  {
+    id: 'account',
+    title: 'DAU account & VDI entitlement',
+    when: 'Do this first — provisioning takes 2–4 hours',
+    body: `<div class="clickpath">Browser <span class="arrow">→</span> <b>https://id.dau.edu</b> <span class="arrow">→</span> sign in with your DAU credentials</div>
+           <p class="note">Type the full URL <b>with https://</b> — plain http has issues reaching the site.</p>
+           <p class="note">You also need the <b>virtual desktop entitlement</b> for this course. If you registered late or never used DAU VDI, request it now — do not wait.</p>`,
+    verify: 'Can you sign in at id.dau.edu, and has your VDI entitlement been requested/confirmed?',
+    fixit: `<ul>
+      <li><b>Can't sign in:</b> use the password reset on id.dau.edu; if locked out, contact the DAU Help Desk before anything else.</li>
+      <li><b>No VDI entitlement:</b> reply to your registration email or message the instructor <b>today</b> — provisioning takes 2–4 hours and cannot be rushed on class morning.</li>
+    </ul>`,
+    print: 'Signed in at id.dau.edu; VDI entitlement confirmed'
+  },
+  {
+    id: 'vdi',
+    title: 'Virtual desktop launches',
+    when: 'After entitlement is active',
+    body: `<div class="clickpath">id.dau.edu <span class="arrow">→</span> select your <b>Virtual Desktop</b> entitlement <span class="arrow">→</span> choose <b>Digital Engineering</b> <span class="arrow">→</span> wait for the Windows desktop to load</div>
+           <p class="note"><b>60–90 seconds to load is normal.</b> You know it's ready when you see a Windows Start menu, File Explorer, and a <b>“DAU” folder shortcut</b> on the desktop.</p>
+           <p class="note">Use <b>Microsoft Edge</b> for the VDI session — it is the tested path. Keep the tab open for the next steps.</p>`,
+    verify: 'Does the Digital Engineering desktop load, with Start menu, File Explorer, and the DAU folder shortcut visible?',
+    fixit: `<ul>
+      <li>Close the tab and relaunch from id.dau.edu — first launches sometimes hang.</li>
+      <li>Try Edge if you used another browser.</li>
+      <li>Still stuck after two tries: screenshot the error and send it to the instructor with your completion code (this checker will mark where you stopped).</li>
+    </ul>`,
+    print: 'Digital Engineering desktop opens and is usable'
+  },
+  {
+    id: 'copy',
+    title: 'Copy the 4 model archives from Teams to your DAU desktop',
+    when: 'In your LOCAL browser — not inside the VDI',
+    body: `<p class="note"><b>Where the files live:</b> open Microsoft Teams in a <b>separate tab of your local browser</b> (not in the VDI), then:</p>
+           <div class="clickpath">Course <b>Team</b> <span class="arrow">→</span> <b>General</b> channel <span class="arrow">→</span> <b>Shared</b> tab <span class="arrow">→</span> <b>Student Materials</b> <span class="arrow">→</span> <b>Student Resources</b></div>
+           <p class="note">You should see the four archives: <b>C.2 pipeline.v1.0.zip</b> · <b>C.3 silverfish-scre.zip</b> · <b>C.4 silverfish-all-mission.zip</b> · <b>C.5 gavin.zip</b></p>
+           <p class="note"><b>How to copy each one</b> (do this 4 times):</p>
+           <div class="clickpath">Hover the file <span class="arrow">→</span> click the <b>ellipsis (⋯)</b> on the right <span class="arrow">→</span> <b>Copy to</b> <span class="arrow">→</span> in the dialog, top-left: <b>My Files</b> <span class="arrow">→</span> <b>Desktop</b> <span class="arrow">→</span> <b>Copy here</b></div>
+           <p class="note">“My Files” is your <b>DAU OneDrive</b> — that is the drive the virtual desktop can see. This is the step that cost the source class an hour, almost always for one of the three reasons in the fix-it list below. Read them even if your copy works.</p>`,
+    verify: 'Did all 4 files copy via ⋯ → Copy to → My Files → Desktop (no Download button involved)?',
+    fixit: `<ul>
+      <li><b>Wrong place in Teams — most common.</b> The files are NOT in the meeting chat and NOT in a group/breakout channel. Go to the course <b>Team</b> itself → <b>General</b> channel → <b>Shared</b> tab. If you only see Posts, look right next to it for Shared/Files.</li>
+      <li><b>You clicked Download instead of Copy to.</b> Download puts the files on your <b>personal computer</b> — the virtual desktop cannot see them. Go back and use <b>⋯ → Copy to → My Files → Desktop</b>.</li>
+      <li><b>You copied to the wrong OneDrive.</b> Your personal/work OneDrive is not your <b>DAU</b> OneDrive. In the Copy-to dialog the destination must be <b>My Files</b> under your DAU account (shown as “YourName – DAU”).</li>
+      <li><b>Copy “succeeds” but the file errors when opened later:</b> the transfer was incomplete. Delete it and re-copy <b>one file at a time</b>.</li>
+      <li><b>Can't see the course Team at all:</b> you may not be added to the team yet — message the instructor.</li>
+    </ul>`,
+    print: 'C.2, C.3, C.4, C.5 copied via Teams ⋯ → Copy to → My Files → Desktop'
+  },
+  {
+    id: 'extract',
+    title: 'Extract the archives to the VDI desktop',
+    when: 'Inside the VDI',
+    body: `<p class="note">Switch back to your <b>VDI tab</b>. The zips you copied in the last step should now be visible on the VDI desktop (or via File Explorer → <b>YourName – DAU</b> → Desktop).</p>
+           <div class="clickpath">VDI desktop <span class="arrow">→</span> right-click <b>C.2 pipeline.v1.0.zip</b> <span class="arrow">→</span> <b>Extract All…</b> <span class="arrow">→</span> confirm</div>
+           <p class="note">Repeat for all 4 archives. For tonight you only need C.2 (Pipeline) fully extracted — that is the one we verify in the next step.</p>
+           <div class="macnote"><b>Mac users:</b> without an external mouse there is no right-click in the VDI. Either connect an external mouse (recommended for class), or open the zip and <b>drag-and-drop the folder contents</b> onto the desktop instead.</div>`,
+    verify: 'Is the pipeline folder extracted on the VDI desktop (you can see pipeline-scre.mdzip inside it)?',
+    fixit: `<ul>
+      <li><b>Zips not visible in the VDI:</b> they went to the wrong place in Step 3 — most likely Download or personal OneDrive. Redo Step 3 with ⋯ → Copy to → My Files → Desktop.</li>
+      <li><b>No Extract All option:</b> you clicked the folder, not the .zip — go back to the .zip file itself.</li>
+      <li><b>Mac, no right-click:</b> use the drag-and-drop method above, and plan to bring an external mouse to class.</li>
+      <li><b>Extraction blocked/error:</b> re-copy that zip from Teams (it may have transferred incomplete) and try again.</li>
+    </ul>`,
+    print: 'Archives extracted to VDI desktop (pipeline-scre.mdzip visible)'
+  },
+  {
+    id: 'cameo',
+    title: 'Cameo opens the Pipeline model',
+    when: 'The big one — inside the VDI',
+    body: `<div class="clickpath">Desktop <span class="arrow">→</span> pipeline folder <span class="arrow">→</span> double-click <b>pipeline-scre.mdzip</b> <span class="arrow">→</span> Cameo launches</div>
+           <p class="note">First launch can take a minute or two. You are looking for the model to open with the <b>containment tree</b> (project browser) visible on the left side.</p>
+           <p class="note">Don't be thrown by the name: the window may say <b>Magic Systems Architect</b>, <b>CATIA Magic</b>, or <b>Cameo Systems Modeler</b> — they are the same tool.</p>`,
+    verify: 'Does the Pipeline model open with the containment tree visible on the left?',
+    fixit: `<ul>
+      <li><b>Nothing happens on double-click:</b> wait 2 minutes — first launch is slow. Then try once more.</li>
+      <li><b>License dialog appears:</b> that's the next step — go to Step 6 and come back.</li>
+      <li><b>Cameo opens but no model:</b> use File → Open Project and browse to pipeline-scre.mdzip on the desktop.</li>
+      <li><b>Crash or error:</b> screenshot it and send to the instructor — do not spend more than 10 minutes here.</li>
+    </ul>`,
+    print: 'pipeline-scre.mdzip opens in Cameo, containment tree visible'
+  },
+  {
+    id: 'license',
+    title: 'License status',
+    when: 'When Cameo starts',
+    body: `<p class="note">Cameo normally checks out a <b>floating license</b> automatically. If the license server is unreachable you may see a <b>“Cannot connect to license server”</b> dialog — this is a known, expected condition.</p>
+           <div class="clickpath">If the dialog appears <span class="arrow">→</span> choose <b>evaluation / standalone mode</b> <span class="arrow">→</span> continue</div>
+           <p class="note"><b>Evaluation mode is acceptable for this course.</b> Everything we do in class works in evaluation mode — just note it below so the instructor knows.</p>`,
+    verify: 'How did licensing go?',
+    threeState: true,
+    fixit: `<ul>
+      <li>If <b>neither</b> the floating license nor evaluation mode lets Cameo open the model, screenshot the exact dialog and send it to the instructor tonight — this is the one failure that needs lead time to fix.</li>
+    </ul>`,
+    evalnote: `<b>Noted — evaluation mode.</b> That's fine for class. No action needed; your completion code records it so the instructor is aware.`,
+    print: 'Floating license OK — or evaluation mode confirmed working'
+  },
+  {
+    id: 'teams',
+    title: 'Microsoft Teams class meeting',
+    when: 'On your own machine, not the VDI',
+    body: `<div class="clickpath">Class calendar invite <span class="arrow">→</span> <b>Join</b> the Teams meeting <span class="arrow">→</span> confirm audio works <span class="arrow">→</span> leave</div>
+           <p class="note">Class runs in Teams (lecture + breakout rooms) <b>alongside</b> the VDI. Joining for 30 seconds tonight confirms the invite, your audio, and your access all work.</p>`,
+    verify: 'Can you join the class Teams meeting with working audio?',
+    fixit: `<ul>
+      <li><b>No invite:</b> message the instructor — you may be missing from the roster.</li>
+      <li><b>Audio issues:</b> check Teams device settings; a headset beats laptop speakers for an 8-hour day.</li>
+    </ul>`,
+    print: 'Joined class Teams meeting; audio confirmed'
+  },
+  {
+    id: 'workstation',
+    title: 'Workstation setup',
+    when: 'Final check',
+    body: `<p class="note">Class = Teams and the VDI <b>side by side, all day</b>. Set up now:</p>
+           <div class="clickpath">Arrange <b>two windows side-by-side</b>: Teams on one half, the VDI browser tab (Edge) on the other — or use a second monitor</div>
+           <div class="macnote"><b>Mac users:</b> pack an <b>external mouse</b> — right-click inside the VDI needs one, and you will right-click constantly in Cameo.</div>
+           <p class="note">A second monitor is strongly recommended if you have one.</p>`,
+    verify: 'Can you comfortably see Teams and the VDI at the same time?',
+    fixit: `<ul>
+      <li>On one small screen: Windows key + Left/Right arrow snaps windows to half-screen. It's workable — a second monitor is better.</li>
+      <li>Borrow or dig out any spare monitor/TV with HDMI for the two class days — it pays for itself in the first hour.</li>
+    </ul>`,
+    print: 'Two-window (or two-monitor) setup tested; Mac users have external mouse'
+  }
+];
+
+/* ────────────────────────────── STATE ────────────────────────────── */
+const LS_KEY = 'cyb5620_preflight_v1';
+let state = { name: '', mac: false, results: {} };   // results[id] = 'P' | 'E' | 'F'
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) state = Object.assign(state, JSON.parse(raw));
+  } catch (e) { /* private mode etc. — run without persistence */ }
+}
+function saveState() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+/* ────────────────────────────── RENDER ────────────────────────────── */
+function buildSteps() {
+  const wrap = document.getElementById('steps');
+  wrap.innerHTML = STEPS.map((s, i) => {
+    const btns = s.threeState
+      ? `<button class="opt b-pass" data-id="${s.id}" data-val="P">Floating license OK</button>
+         <button class="opt b-eval" data-id="${s.id}" data-val="E">Evaluation mode (acceptable)</button>
+         <button class="opt b-fail" data-id="${s.id}" data-val="F">Neither works</button>`
+      : `<button class="opt b-pass" data-id="${s.id}" data-val="P">✓ Works</button>
+         <button class="opt b-fail" data-id="${s.id}" data-val="F">✗ Problem</button>`;
+    return `
+    <div class="card step" id="step-${s.id}">
+      <div class="step-head">
+        <div class="step-num">${i + 1}</div>
+        <div class="step-title"><h3>${s.title}</h3><div class="when">${s.when}</div></div>
+        <span class="step-status st-pending" id="status-${s.id}">PENDING</span>
+      </div>
+      <div class="step-body">
+        ${s.body}
+        <p class="verify-q">${s.verify}</p>
+        <div class="btn-row">${btns}</div>
+        ${s.evalnote ? `<div class="evalnote">${s.evalnote}</div>` : ''}
+        <div class="fixit"><h4>Fix it</h4>${s.fixit}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  wrap.addEventListener('click', e => {
+    const b = e.target.closest('button.opt');
+    if (!b) return;
+    setResult(b.dataset.id, b.dataset.val);
+  });
+
+  // print rows
+  document.getElementById('print-rows').innerHTML =
+    STEPS.map((s, i) => `<tr><td><span class="pc-box"></span></td><td><b>${i + 1}. ${s.title}</b></td><td>${s.print}</td></tr>`).join('');
+}
+
+function setResult(id, val) {
+  state.results[id] = val;
+  saveState();
+  paint();
+}
+
+function paint() {
+  let done = 0;
+  STEPS.forEach(s => {
+    const card = document.getElementById('step-' + s.id);
+    const status = document.getElementById('status-' + s.id);
+    const val = state.results[s.id];
+    card.classList.remove('pass', 'evalpass', 'fail');
+    card.querySelectorAll('button.opt').forEach(b => b.classList.toggle('sel', b.dataset.val === val));
+    if (val === 'P') { card.classList.add('pass'); status.textContent = 'PASS'; status.className = 'step-status st-pass'; done++; }
+    else if (val === 'E') { card.classList.add('evalpass'); status.textContent = 'PASS · EVAL'; status.className = 'step-status st-evalpass'; done++; }
+    else if (val === 'F') { card.classList.add('fail'); status.textContent = 'PROBLEM'; status.className = 'step-status st-fail'; }
+    else { status.textContent = 'PENDING'; status.className = 'step-status st-pending'; }
+  });
+
+  document.getElementById('progress-fill').style.width = (done / STEPS.length * 100) + '%';
+  document.getElementById('prog-label').textContent = done + ' / ' + STEPS.length;
+
+  const answered = STEPS.filter(s => state.results[s.id]).length;
+  if (answered === STEPS.length) showResult(done);
+  else document.getElementById('result').classList.remove('show');
+}
+
+/* ────────────────────────────── COMPLETION CODE ────────────────────────────── */
+function checksum(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) { h = ((h << 5) - h + str.charCodeAt(i)) | 0; }
+  return Math.abs(h).toString(36).toUpperCase().padStart(4, '0').slice(0, 4);
+}
+
+function initials(name) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'XX';
+  return parts.map(p => p[0].toUpperCase()).join('').slice(0, 3) || 'XX';
+}
+
+function buildCode(passCount) {
+  const name = state.name.trim() || 'Unnamed';
+  const d = new Date();
+  const mmdd = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const statusStr = STEPS.map(s => state.results[s.id] || '-').join('');
+  const chk = checksum(name.toLowerCase() + '|' + mmdd + '|' + statusStr);
+  return `CYB5620-${initials(name)}-${passCount}OF8-${mmdd}-${chk}`;
+}
+
+function showResult(passCount) {
+  const banner = document.getElementById('result-banner');
+  const ready = passCount === STEPS.length;
+  banner.className = ready ? 'ready' : 'partial';
+  document.getElementById('rb-title').textContent = ready ? '✓ READY FOR CLASS' : `${passCount} of 8 — action needed`;
+  document.getElementById('rb-sub').textContent = ready
+    ? 'All 8 preflight checks passed. Send the code below to your instructor and you are done.'
+    : 'Send the code below anyway — it tells the instructor exactly where you are stuck so it can be fixed before class.';
+
+  const code = buildCode(passCount);
+  document.getElementById('code-box').textContent = code;
+
+  const evalMode = state.results['license'] === 'E';
+  const problems = STEPS.filter(s => state.results[s.id] === 'F').map((s) => `  - Step ${STEPS.indexOf(s) + 1}: ${s.title}`);
+  const lines = [
+    'CYB-5620V VDI Preflight — ' + (state.name.trim() || '(no name entered)'),
+    'Date: ' + new Date().toLocaleString(),
+    'Result: ' + passCount + ' of 8 checks passed' + (evalMode ? ' (Cameo in evaluation mode — acceptable)' : ''),
+    'Code: ' + code
+  ];
+  if (problems.length) lines.push('Problems:', ...problems);
+  else lines.push('Status: READY FOR CLASS');
+  document.getElementById('summary-text').value = lines.join('\n');
+
+  document.getElementById('result').classList.add('show');
+}
+
+/* ────────────────────────────── WIRING ────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  loadState();
+  buildSteps();
+
+  const nameEl = document.getElementById('student-name');
+  const macEl = document.getElementById('mac-check');
+  nameEl.value = state.name || '';
+  macEl.checked = !!state.mac;
+  document.body.classList.toggle('is-mac', !!state.mac);
+
+  nameEl.addEventListener('input', () => { state.name = nameEl.value; saveState(); if (document.getElementById('result').classList.contains('show')) paint(); });
+  macEl.addEventListener('change', () => { state.mac = macEl.checked; document.body.classList.toggle('is-mac', state.mac); saveState(); });
+
+  document.getElementById('copy-btn').addEventListener('click', () => {
+    const t = document.getElementById('summary-text');
+    t.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(t.value).catch(() => {});
+    const c = document.getElementById('copy-confirm');
+    c.style.display = 'inline';
+    setTimeout(() => { c.style.display = 'none'; }, 2000);
+    window.getSelection().removeAllRanges();
+  });
+
+  paint();
+});
+</script>
+</body>
+</html>
